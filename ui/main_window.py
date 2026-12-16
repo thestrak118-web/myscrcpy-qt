@@ -34,6 +34,7 @@ from .dialogs import AppLauncherDialog, MacroPlayDialog, PinDialog
 from .icons import make_icon
 from .logcat_window import LogcatWindow, documents_dir
 from .pair_dialog import PairDialog
+from .tv_control_window import TvControlWindow
 from .tv_remote import TvRemote
 from .tv_search import TvSearchDialog
 from .video_widget import USING_OPENGL, EmptyState, VideoWidget
@@ -63,6 +64,7 @@ ATTEMPTED: dict[str, float] = {}        # manzil -> oxirgi avtomatik adb connect
 DISCOVER_INTERVAL_MS = 30_000
 BAND_WARNED: set[str] = set()          # 2.4 GHz ogohlantirishi har bir qurilma uchun bir marta
 PAIRABLE: list[str] = []               # topilgan, lekin juftlanmagan «Simsiz nosozliklarni tuzatish» manzillari
+TV_CONTROLS: dict[str, "TvControlWindow"] = {}   # ochiq TV pulti oynalari (IP -> oyna)
 PAIR_PREFIX = "pair:"                  # qurilmalar ro'yxatida juftlash kerak bo'lgan element ma'lumoti
 # Ulanmagan paytdagi bo'sh ekran maslahatlari
 HINTS_SETUP = ("Telefon: Sozlamalar → Dasturchilar uchun → USB debugging ni yoqing va kabel bilan ulang",
@@ -836,10 +838,25 @@ class MainWindow(QMainWindow):
                                             active=lambda: set(ACTIVE))
             self.tv_dialog.connect_requested.connect(self._connect_from_search)
             self.tv_dialog.deep_requested.connect(lambda: self.discover_devices(manual=True, deep=True))
+            self.tv_dialog.remote_requested.connect(lambda c: self.open_tv_control(c.platform, c.ip, c.title))
         self.tv_dialog.show()
         self.tv_dialog.raise_()
         self.tv_dialog.activateWindow()
         self.tv_dialog.search()
+
+    def open_tv_control(self, platform: str, ip: str, name: str = "") -> None:
+        """webOS / Samsung TV — alohida «TV pulti» oynasi (har bir TV uchun bitta)."""
+        win = TV_CONTROLS.get(ip)
+        if win is None:
+            win = TvControlWindow(platform, ip, name, self.settings)
+            win.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            win.destroyed.connect(lambda _=None, a=ip: TV_CONTROLS.pop(a, None))
+            TV_CONTROLS[ip] = win
+            win.move(self.x() + 60, self.y() + 60)
+            win.show()
+            win.start()
+        win.raise_()
+        win.activateWindow()
 
     def _bring_to_front(self) -> None:
         if self.isMinimized():

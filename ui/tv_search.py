@@ -68,8 +68,8 @@ def row_state(c: TvCandidate, devices: dict[str, Device], tv_kind: dict[str, boo
         return "⚠", kind, "ADB o'chiq — pastdagi «Android TV'da ADB'ni yoqish» bo'yicha yoqing, " \
                           "keyin «Qayta qidirish»", None
     if c.platform in ("samsung", "lg"):
-        return "✖", kind, "Android emas — ekranini bu dasturda ko'rsatib/boshqarib bo'lmaydi. Telefon ekranini " \
-                          "TV'ga chiqarish uchun telefonda «Smart View» (Ekranni uzatish) dan foydalaning", None
+        return "✅", kind, "Pult orqali boshqarish mumkin: tugmalar, ovoz, ilovalar, matn. Ekranini uzatib " \
+                          "bo'lmaydi (Android emas)", "Pult"
     return "❔", kind, "ADB topilmadi — Android pristavka bo'lsa, ADB'ni yoqing", None
 
 
@@ -80,6 +80,7 @@ def step_index(message: str) -> int:
 
 class TvSearchDialog(QDialog):
     connect_requested = pyqtSignal(str)       # ulanish kerak bo'lgan ADB manzil (ip:port)
+    remote_requested = pyqtSignal(object)     # webOS / Samsung TV — pult oynasi (TvCandidate)
     deep_requested = pyqtSignal()             # «Barcha portlar» — asosiy oynada chuqur qidiruv
     _progress = pyqtSignal(str)               # fon oqimidan holat matni
 
@@ -308,7 +309,11 @@ class TvSearchDialog(QDialog):
         detail = QLabel(" · ".join(x for x in (c.adb_addr or c.ip, extra) if x), objectName="Muted", wordWrap=True)
         col.addWidget(detail)
         h.addLayout(col, 1)
-        if action:
+        if action == "Pult":
+            b = QPushButton(" Pult", icon=make_icon("tv", width=3.4), objectName="Accent")
+            b.clicked.connect(lambda _=False, cand=c: (self.close(), self.remote_requested.emit(cand)))
+            h.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
+        elif action:
             b = QPushButton(action, objectName="Accent" if action != "Qayta urinish" else "")
             target = c.adb_addr or next((s for s in self._devices() if s.startswith(c.ip + ":")), "")
             b.clicked.connect(lambda _=False, a=target: self._request(a))

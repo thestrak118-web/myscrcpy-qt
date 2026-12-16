@@ -246,7 +246,7 @@ class TestRowState(unittest.TestCase):
         no_adb = tf.TvCandidate("192.168.1.31", platform="android", is_tv=True)
         self.assertEqual(row_state(no_adb, {}, {})[:1] + row_state(no_adb, {}, {})[3:], ("⚠", None))
         sam = tf.TvCandidate("192.168.1.50", platform="samsung", is_tv=True)
-        self.assertEqual(row_state(sam, {}, {})[0], "✖")
+        self.assertEqual(row_state(sam, {}, {})[::3], ("✅", "Pult"))     # 1.4.6: pult orqali boshqariladi
         phone = tf.TvCandidate("192.168.1.14", platform="android", adb_addr="192.168.1.14:5555")
         devs = {"192.168.1.14:5555": Device("192.168.1.14:5555", "device")}
         self.assertEqual(row_state(phone, devs, {"192.168.1.14:5555": False})[1], "Telefon / planshet (ADB)")
@@ -279,14 +279,19 @@ class TestDialog(unittest.TestCase):
             networks=["192.168.1.0/24"], scanned=253, seconds=3.2)
         dlg.show()
         dlg.render()
-        got = []
+        got, remote = [], []
         dlg.connect_requested.connect(got.append)
+        dlg.remote_requested.connect(remote.append)
         buttons = [b for b in dlg.list_box.findChildren(QPushButton)]
-        self.assertEqual([b.text() for b in buttons], ["Ulash"])          # Samsung'da tugma yo'q
+        self.assertEqual([b.text().strip() for b in buttons], ["Ulash", "Pult"])   # Samsung — pult
         buttons[0].click()
         self.assertEqual(got, ["192.168.1.30:5555"])
         self.assertFalse(dlg.isVisible(), "tugma bosilgach oyna o'zi yopilishi kerak")
         self.assertIn("televizor: 2", dlg.status.text())
+        dlg.show()
+        buttons[1].click()
+        self.assertEqual([(c.ip, c.platform) for c in remote], [("192.168.1.50", "samsung")])
+        self.assertFalse(dlg.isVisible())
 
     def test_active_device_and_problem_reopens(self):
         from PyQt6.QtWidgets import QPushButton
@@ -334,13 +339,13 @@ class TestDialog(unittest.TestCase):
         self.assertFalse(dlg.help_btn.isChecked())                 # hammasi tayyor — yordam yopiq
         self.assertTrue(dlg.again_btn.isEnabled())
 
-    def test_non_android_tv_hint(self):
+    def test_non_android_tv_gets_remote(self):
         from ui.tv_search import row_state
         webos = tf.TvCandidate("192.168.1.19", name="webOS TV 65QW700U", platform="lg", is_tv=True)
         icon, kind, text, action = row_state(webos, {}, {})
-        self.assertEqual((icon, action), ("✖", None))
+        self.assertEqual((icon, action), ("✅", "Pult"))
         self.assertIn("webOS", kind)
-        self.assertIn("Smart View", text)
+        self.assertIn("Pult", text)
 
 
 if __name__ == "__main__":

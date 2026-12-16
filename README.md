@@ -51,6 +51,8 @@ ui/dialogs.py              ilovani ochish va makroni ijro etish dialoglari
 ui/tv_remote.py            TV pulti paneli (D-pad, OK, Orqaga, Menyu, ovoz, media, kanal)
 ui/tv_search.py            «TV qidirish» oynasi: qidiruv bosqichlari, topilgan TV'lar, holati va «Ulash» tugmasi
 ui/widgets.py              aylanuvchi «kutilmoqda» belgisi (Spinner)
+core/tv_control.py          webOS (SSAP) va Samsung pult protokollari (Qt'siz)
+ui/tv_control_window.py     «TV pulti» oynasi: webOS / Samsung TV
 ui/pair_dialog.py          «Telefonni Wi-Fi orqali juftlash»: QR kod yoki 6 xonali kod, port mDNS'dan
 ui/video_widget.py         QOpenGLWidget: GPU'da masshtablash, sichqoncha -> telefon koordinatalari
 ui/icons.py, ui/theme.py   QPainter ikonkalar, dark mode
@@ -179,6 +181,20 @@ shu saralash bilan — 34 s). Router va o'zimiz tekshirilmaydi; faqat xususiy ta
 Telefonda hech qanday tarmoq ADB'si yoqilmagan bo'lsa (faqat USB debugging), unda tarmoqda ochiq ADB porti
 umuman bo'lmaydi — hech qanday skaner topa olmaydi. Unda: «Simsiz nosozliklarni tuzatish» ni yoqing yoki USB bilan
 ulab «USB → Wi-Fi» bosing.
+
+### Samsung (Tizen) va webOS (LG, Ziffler...) televizorlar — TV pulti (1.4.6)
+
+Bu televizorlar Android emas: ADB yo'q, shuning uchun ekranini uzatib bo'lmaydi. Lekin ular rasmiy ilovalari
+uchun tarmoq orqali pult API'sini ochib qo'ygan — myscrcpy shundan foydalanadi:
+«TV qidirish» → TV qatorida **«Pult»** → alohida «TV pulti» oynasi:
+- yo'nalish tugmalari / OK / orqaga / bosh ekran / menyu, ovoz, kanal, ijro / pauza, o'tkazish;
+- klaviatura: strelkalar, Enter, Esc / Backspace (orqaga), Home, +/− (ovoz), PageUp/PageDown (kanal), Space;
+- **ilovani ochish** (TV'dagi ilovalar ro'yxati), **matn yozish** (TV'da klaviatura ochiq bo'lsa), TV'ni o'chirish;
+- webOS ekran rasmini bersa — oynada TV ekranining ko'rinishi (har 1,2 s); bermasa yashirin.
+
+Birinchi ulanishda TV ekranida ruxsat so'raladi — pult bilan «Ruxsat berish» ni tanlang; kalit saqlanadi,
+keyingi safar so'ralmaydi. Protokollar: webOS — SSAP (wss :3001 / ws :3000), Samsung — wss :8002 / ws :8001.
+`python3-websocket` kerak (deb'da tavsiya etilgan).
 
 **TV'ni aniqlash:** `ro.build.characteristics=tv` yoki `android.software.leanback` / `android.hardware.type.television`.
 Ro'yxatda TV televizor ikonkasi bilan ko'rinadi; ulanganda sarlavhada `[TV]` va video ostida **TV pulti** chiqadi.

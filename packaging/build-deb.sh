@@ -43,7 +43,7 @@ Section: utils
 Priority: optional
 Architecture: all
 Depends: python3 (>= 3.10), python3-pyqt6, python3-av (>= 12), python3-numpy, adb
-Recommends: python3-keyring, python3-qrcode
+Recommends: python3-keyring, python3-qrcode, python3-websocket
 Suggests: scrcpy
 Installed-Size: $SIZE
 Maintainer: myscrcpy <myscrcpy@localhost>
