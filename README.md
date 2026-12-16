@@ -243,3 +243,7 @@ u o'chiriladi — telefon noto'g'ri urinishlar tufayli bloklanmaydi. «Ulanganda
 - DRM bilan himoyalangan video (Netflix, YouTube Premium...) uzatishda qora ko'rinishi mumkin — bu Android cheklovi.
 - 4K TV'da «Asl» o'lcham kodlovchiga og'ir — 1280/1920 px tavsiya etiladi.
 - GNOME Wayland'da «Har doim ustida» uchun: sarlavhada o'ng tugma → «Har doim ustida», yoki `--x11`.
+
+## Litsenziya
+
+MIT — `LICENSE`. `assets/scrcpy-server` — o'zgartirilmagan rasmiy scrcpy v4.1 relizi (Genymobile, Romain Vimont), Apache License 2.0: https://github.com/Genymobile/scrcpy
