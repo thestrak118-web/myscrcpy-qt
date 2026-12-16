@@ -30,7 +30,6 @@ NOT_FOUND_REASONS = (
     "TV yoqilganmi? Kutish rejimida u Wi-Fi'dan uziladi",
     "TV va kompyuter <b>bitta</b> Wi-Fi'dami? Mehmon tarmog'i yoki boshqa router bo'lmasin",
     "Routerda «AP / Client isolation» o'chiqmi?",
-    "Samsung (Tizen) va webOS (LG, Ziffler...) televizorlar Android emas — ular bilan ishlamaydi",
 )
 # Qidiruv bosqichlari: find_tvs() progress xabarining boshi -> bosqich nomi
 STEPS = (("ADB porti", "ADB porti (5555)"),

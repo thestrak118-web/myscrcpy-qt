@@ -16,7 +16,7 @@ from typing import Callable, Optional
 
 from PyQt6.QtCore import QRegularExpression, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPixmap, QRegularExpressionValidator
-from PyQt6.QtWidgets import (QButtonGroup, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QStackedWidget,
+from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QStackedWidget,
                              QToolButton, QVBoxLayout, QWidget)
 
 from core import discovery
@@ -26,12 +26,11 @@ from core.tv_finder import PAIRING_SERVICE, mdns_browse
 from .widgets import Spinner
 
 CONNECT_SERVICE = "_adb-tls-connect._tcp.local"
-WIRELESS_PATH = ("<b>Xiaomi / Redmi / POCO:</b> Sozlamalar → Qo'shimcha sozlamalar → Dasturchilar uchun → "
-                 "<b>Simsiz nosozliklarni tuzatish</b> (Wireless debugging) ni yoqing va ichiga kiring.<br>"
-                 "<b>Samsung:</b> Sozlamalar → Dasturchilar uchun → Simsiz nosozliklarni tuzatish.<br>"
-                 "<span style='color:#8b949e'>«Dasturchilar uchun» yo'q bo'lsa: Telefon haqida → "
-                 "«MIUI / HyperOS versiyasi» (Samsung: Dasturiy ta'minot ma'lumotlari → «Build raqami») ni "
-                 "7 marta bosing.</span>")
+WIRELESS_PATH = ("<b>Xiaomi:</b> Sozlamalar → Qo'shimcha sozlamalar → Dasturchilar uchun → "
+                 "Simsiz nosozliklarni tuzatish<br>"
+                 "<b>Samsung:</b> Sozlamalar → Dasturchilar uchun → Simsiz nosozliklarni tuzatish<br>"
+                 "<span style='color:#8b949e'>Telefon va kompyuter bitta Wi-Fi'da bo'lsin. «Dasturchilar uchun» "
+                 "yo'q bo'lsa — Telefon haqida → versiya raqamini 7 marta bosing.</span>")
 
 
 def qr_payload(name: str, password: str) -> str:
@@ -94,8 +93,8 @@ class PairDialog(QDialog):
     def __init__(self, adb: AdbManager, run_task: Callable, target: str = "", parent=None):
         """target — topilgan, lekin juftlanmagan «Simsiz nosozliklarni tuzatish» manzili (ip:port) yoki bo'sh."""
         super().__init__(parent)
-        self.setWindowTitle("Telefonni Wi-Fi orqali juftlash — myscrcpy")
-        self.setMinimumWidth(620)
+        self.setWindowTitle("Telefonni juftlash — myscrcpy")
+        self.setMinimumWidth(500)
         self.adb, self._run_task = adb, run_task
         self.target_ip = target.rsplit(":", 1)[0] if target else ""
         self.connect_addr: dict[str, str] = {}            # ip -> «Simsiz nosozliklarni tuzatish» ulanish manzili
@@ -110,38 +109,18 @@ class PairDialog(QDialog):
         v = QVBoxLayout(self)
         v.setContentsMargins(18, 16, 18, 14)
         v.setSpacing(10)
-        v.addWidget(QLabel("Telefonni Wi-Fi orqali juftlash (bir marta)", objectName="Title"))
-        intro = (f"<b>{self.target_ip}</b> da «Simsiz nosozliklarni tuzatish» yoqilgan, lekin bu kompyuter u bilan "
-                 "hali juftlanmagan. Bir marta juftlansa, keyin o'zi ulanadi." if target else
-                 "Android 11+ telefonni USB kabelsiz ulash uchun bir marta juftlash kerak.")
-        lbl = QLabel(intro, objectName="Muted", wordWrap=True)
-        lbl.setTextFormat(Qt.TextFormat.RichText)
-        v.addWidget(lbl)
-        path = QLabel(WIRELESS_PATH, objectName="HelpCard", wordWrap=True)
-        path.setTextFormat(Qt.TextFormat.RichText)
-        v.addWidget(path)
-
-        tabs = QHBoxLayout()
-        tabs.setSpacing(6)
-        self.qr_tab = QToolButton(text="QR kod bilan", objectName="Chip", checkable=True)
-        self.code_tab = QToolButton(text="6 xonali kod bilan", objectName="Chip", checkable=True)
-        group = QButtonGroup(self)
-        group.setExclusive(True)
-        for b in (self.qr_tab, self.code_tab):
-            group.addButton(b)
-            tabs.addWidget(b)
-        tabs.addStretch(1)
-        v.addLayout(tabs)
-
         self.pages = QStackedWidget()
         self.pages.addWidget(self._build_qr_page())
         self.pages.addWidget(self._build_code_page())
         v.addWidget(self.pages)
-        self.qr_tab.toggled.connect(lambda on: on and self.pages.setCurrentIndex(0))
-        self.code_tab.toggled.connect(lambda on: on and self._show_code_page())
+
+        self.help = QLabel(WIRELESS_PATH, objectName="HelpCard", wordWrap=True)
+        self.help.setTextFormat(Qt.TextFormat.RichText)
+        self.help.hide()
+        v.addWidget(self.help)
 
         status = QHBoxLayout()
-        self.spinner = Spinner(18)
+        self.spinner = Spinner(16)
         status.addWidget(self.spinner)
         self.status = QLabel("", objectName="Muted", wordWrap=True)
         status.addWidget(self.status, 1)
@@ -151,6 +130,10 @@ class PairDialog(QDialog):
         v.addWidget(self.problem)
 
         buttons = QHBoxLayout()
+        self.mode_btn = QToolButton(objectName="Disclosure")
+        self.mode_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.mode_btn.clicked.connect(lambda: self.set_mode(code=self.pages.currentIndex() == 0))
+        buttons.addWidget(self.mode_btn)
         buttons.addStretch(1)
         close = QPushButton("Yopish")
         close.clicked.connect(self.close)
@@ -158,12 +141,7 @@ class PairDialog(QDialog):
         v.addLayout(buttons)
 
         self.poll_timer = QTimer(self, interval=1500, timeout=self._poll)
-        if self.qr_image is not None:
-            self.qr_tab.setChecked(True)
-        else:                                             # python3-qrcode yo'q — faqat kod bilan
-            self.qr_tab.setEnabled(False)
-            self.qr_tab.setToolTip("QR uchun python3-qrcode paketi kerak: sudo apt install python3-qrcode")
-            self.code_tab.setChecked(True)
+        self.set_mode(code=self.qr_image is None)          # python3-qrcode yo'q — faqat kod bilan
         self._set_status("Telefon kutilmoqda…", busy=True)
 
     # ------------------------------------------------------------ sahifalar
@@ -171,43 +149,36 @@ class PairDialog(QDialog):
         page = QWidget()
         h = QHBoxLayout(page)
         h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(16)
-        self.qr_image = qr_pixmap(qr_payload(self.qr_name, self.qr_password))
+        h.setSpacing(18)
+        self.qr_image = qr_pixmap(qr_payload(self.qr_name, self.qr_password), size=190)
         self.qr_label = QLabel()
         if self.qr_image is not None:
             self.qr_label.setPixmap(self.qr_image)
             self.qr_label.setFixedSize(self.qr_image.deviceIndependentSize().toSize())
-        h.addWidget(self.qr_label, 0, Qt.AlignmentFlag.AlignTop)
-        steps = QLabel("<table cellspacing='4'>"
-                       "<tr><td style='color:#7dd3fc'><b>1.</b></td><td>Telefonda «Simsiz nosozliklarni tuzatish» "
-                       "ichida <b>«QR kod bilan qurilmani juftlash»</b> ni bosing</td></tr>"
-                       "<tr><td style='color:#7dd3fc'><b>2.</b></td><td>Chapdagi QR kodni telefon kamerasi bilan "
-                       "skanerlang</td></tr>"
-                       "<tr><td style='color:#7dd3fc'><b>3.</b></td><td>Qolgani o'zi bo'ladi: juftlanadi va "
-                       "ulanadi</td></tr></table>"
-                       "<p style='color:#8b949e'>Telefon va kompyuter bitta Wi-Fi'da bo'lishi kerak.</p>",
-                       wordWrap=True)
+        h.addWidget(self.qr_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        text = QVBoxLayout()
+        text.addStretch(1)
+        steps = QLabel("Telefonda <b>Simsiz nosozliklarni tuzatish</b> → <b>QR kod bilan juftlash</b> "
+                       "ni bosing va shu kodni skanerlang.", wordWrap=True)
         steps.setTextFormat(Qt.TextFormat.RichText)
-        h.addWidget(steps, 1)
+        text.addWidget(steps)
+        text.addWidget(self._where_button(), 0, Qt.AlignmentFlag.AlignLeft)
+        text.addStretch(1)
+        h.addLayout(text, 1)
         return page
 
     def _build_code_page(self) -> QWidget:
         page = QWidget()
         v = QVBoxLayout(page)
         v.setContentsMargins(0, 0, 0, 0)
-        steps = QLabel("<table cellspacing='4'>"
-                       "<tr><td style='color:#7dd3fc'><b>1.</b></td><td>Telefonda «Simsiz nosozliklarni tuzatish» "
-                       "ichida <b>«Juftlash kodi bilan qurilmani juftlash»</b> ni bosing</td></tr>"
-                       "<tr><td style='color:#7dd3fc'><b>2.</b></td><td>Manzil o'zi to'ldiriladi — telefonda "
-                       "chiqqan <b>6 xonali kodni</b> yozing va «Juftlash» ni bosing</td></tr></table>",
-                       wordWrap=True)
+        steps = QLabel("Telefonda <b>Simsiz nosozliklarni tuzatish</b> → <b>Juftlash kodi bilan</b> ni bosing "
+                       "va chiqqan 6 xonali kodni yozing.", wordWrap=True)
         steps.setTextFormat(Qt.TextFormat.RichText)
         v.addWidget(steps)
         row = QHBoxLayout()
         row.setSpacing(6)
-        self.addr_edit = QLineEdit(placeholderText="IP:port — telefon oynasi ochilganda o'zi to'ladi",
+        self.addr_edit = QLineEdit(placeholderText="IP:port — o'zi to'ladi",
                                    toolTip="Telefondagi «Juftlash kodi bilan» oynasidagi IP manzil va port")
-        self.addr_edit.setMinimumWidth(230)
         row.addWidget(self.addr_edit, 1)
         self.code_edit = QLineEdit(placeholderText="kod", maxLength=6)
         self.code_edit.setValidator(QRegularExpressionValidator(QRegularExpression(r"\d{0,6}")))
@@ -218,11 +189,34 @@ class PairDialog(QDialog):
         self.pair_btn.clicked.connect(self.pair_with_code)
         row.addWidget(self.pair_btn)
         v.addLayout(row)
+        v.addWidget(self._where_button(), 0, Qt.AlignmentFlag.AlignLeft)
         return page
 
-    def _show_code_page(self) -> None:
-        self.pages.setCurrentIndex(1)
-        QTimer.singleShot(0, self.code_edit.setFocus)
+    def _where_button(self) -> QToolButton:
+        """«Qayerda? ▸» — telefondagi yo'lni faqat so'ralganda ko'rsatadi."""
+        b = QToolButton(text="Qayerda? ▸", objectName="Disclosure")
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.clicked.connect(self._toggle_help)
+        return b
+
+    def _toggle_help(self) -> None:
+        self.help.setVisible(self.help.isHidden())
+        arrow = "▾" if self.help.isVisible() else "▸"
+        for b in self.findChildren(QToolButton):
+            if b.text().startswith("Qayerda?"):
+                b.setText(f"Qayerda? {arrow}")
+        self.adjustSize()
+
+    def set_mode(self, code: bool) -> None:
+        if not code and self.qr_image is None:
+            code = True
+        self.pages.setCurrentIndex(1 if code else 0)
+        if self.qr_image is None:
+            self.mode_btn.hide()
+        else:
+            self.mode_btn.setText("QR kod bilan" if code else "Kod bilan")
+        if code:
+            QTimer.singleShot(0, self.code_edit.setFocus)
 
     # ------------------------------------------------------------ holat
     def _set_status(self, text: str, busy: bool = False) -> None:
@@ -330,8 +324,8 @@ class PairDialog(QDialog):
         if tries <= 0:
             self._set_status("✓ Juftlandi")
             return self._set_problem("Juftlandi, lekin ulanish porti topilmadi — telefondagi «Simsiz nosozliklarni "
-                                     "tuzatish» sahifasidagi «IP manzil va port» ni asosiy oynadagi «Wi-Fi ▾ → "
-                                     "Ulash» qatoriga yozing.")
+                                     "tuzatish» sahifasidagi «IP manzil va port» ni «Wi-Fi ▾» dagi manzil "
+                                     "qatoriga yozib «Ulash» bosing.")
         self._poll()
         QTimer.singleShot(1500, lambda: self._wait_connect(ip, tries - 1))
 

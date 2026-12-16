@@ -92,7 +92,8 @@ class TestDialog(unittest.TestCase):
 
     def test_code_flow_autofills_address(self):
         dlg, got = self.make()
-        dlg.code_tab.setChecked(True)
+        dlg.mode_btn.click()                                       # «Kod bilan»
+        self.assertEqual(dlg.pages.currentIndex(), 1)
         dlg._on_hosts({"192.168.1.15": host(adb_tls_pairing=(37999, "adb-ABC"))})
         self.assertEqual(dlg.addr_edit.text(), "192.168.1.15:37999")
         dlg.code_edit.setText("123456")
@@ -109,6 +110,15 @@ class TestDialog(unittest.TestCase):
         self.assertNotEqual(dlg.qr_name, old_name)                 # QR bir martalik — yangisi
         self.assertEqual(got, [])
         self.assertFalse(dlg._busy)
+
+    def test_compact_layout(self):
+        dlg, _ = self.make()
+        self.assertTrue(dlg.help.isHidden())                       # yo'l faqat «Qayerda?» bosilganda
+        self.assertEqual(dlg.mode_btn.text(), "Kod bilan")
+        dlg._toggle_help()
+        self.assertFalse(dlg.help.isHidden())
+        dlg.mode_btn.click()
+        self.assertEqual(dlg.mode_btn.text(), "QR kod bilan")
 
 
 if __name__ == "__main__":

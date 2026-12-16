@@ -157,6 +157,8 @@ Android 11+ / Google TV'da «Simsiz nosozliklarni tuzatish» ham ishlaydi.
 «Ulash» o'zi hal qiladi: port yozilmasa 5555; telefon juftlanmagan bo'lsa — juftlash oynasi ochiladi; ulangach
 ko'rsatish darhol boshlanadi. Uzun yo'riqnoma menyudan olib tashlandi — TV uchun u «TV qidirish» oynasida.
 
+**Juftlash oynasi (1.4.5 — ixcham):** chapda QR kod, o'ngda bitta jumla; telefondagi yo'l faqat «Qayerda? ▸» bosilganda ochiladi; pastda «Kod bilan» havolasi (6 xonali kod sahifasi).
+
 ### Telefon Wi-Fi orqali, USB'siz (Android 11+, masalan Xiaomi) — 1.4.3
 
 Telefonda: Sozlamalar → (Xiaomi: Qo'shimcha sozlamalar →) Dasturchilar uchun → **Simsiz nosozliklarni tuzatish**.
