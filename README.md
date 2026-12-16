@@ -51,8 +51,8 @@ ui/dialogs.py              ilovani ochish va makroni ijro etish dialoglari
 ui/tv_remote.py            TV pulti paneli (D-pad, OK, Orqaga, Menyu, ovoz, media, kanal)
 ui/tv_search.py            «TV qidirish» oynasi: qidiruv bosqichlari, topilgan TV'lar, holati va «Ulash» tugmasi
 ui/widgets.py              aylanuvchi «kutilmoqda» belgisi (Spinner)
-core/tv_control.py          webOS (SSAP) va Samsung pult protokollari (Qt'siz)
-ui/tv_control_window.py     «TV pulti» oynasi: webOS / Samsung TV
+core/tv_control.py         webOS (SSAP) va Samsung pult protokollari (Qt'siz)
+ui/tv_control_window.py    «TV pulti» oynasi: webOS / Samsung TV
 ui/pair_dialog.py          «Telefonni Wi-Fi orqali juftlash»: QR kod yoki 6 xonali kod, port mDNS'dan
 ui/video_widget.py         QOpenGLWidget: GPU'da masshtablash, sichqoncha -> telefon koordinatalari
 ui/icons.py, ui/theme.py   QPainter ikonkalar, dark mode
