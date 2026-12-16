@@ -1335,8 +1335,7 @@ class MainWindow(QMainWindow):
             if self.last_app:
                 self.logcat.pkg_edit.setText(self.last_app)
                 QTimer.singleShot(0, self.logcat._package_changed)
-            geo = self.frameGeometry()
-            self.logcat.move(geo.right() + 12, geo.top())
+            self.logcat.place_near(self.frameGeometry())   # ekrandan chiqib ketmasin
         self.logcat.show()
         self.logcat.raise_()
         self.logcat.start()

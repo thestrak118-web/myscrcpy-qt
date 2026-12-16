@@ -164,8 +164,12 @@ Pultni yashirish/ko'rsatish: `⋯` → «TV pulti» yoki **F9** (telefonda ham D
 
 ## QA uchun
 
-- **Logcat** — paket nomini yozing (yoki «Ilovani ochish» orqali oching — filtr avtomatik qo'yiladi).
-  Crash va ANR qizil fonda, sonlari pastda, holat qatorida ogohlantirish. «Saqlash» — `~/Documents/myscrcpy/`.
+- **Logcat** — paket nomini yozing, **«Ekrandagi ilova»** ni bosing (telefonda ochiq ilova filtrga qo'yiladi)
+  yoki «Ilovani ochish» orqali oching — filtr avtomatik qo'yiladi. Filtrsiz butun tizim logi (shovqin) chiqadi.
+  Qator ko'rinishi ixcham: `vaqt  D  Teg: xabar` — daraja rangli nishon, teg ko'k; «Ko'rinish ▾» → uzun qatorlarni
+  o'rash (standart holatda yoqilgan) yoki to'liq format (sana, PID, TID). «Oxiriga ergashish» yuqoriga aylantirsangiz
+  o'zi to'xtaydi, pastga tushsangiz qayta yoqiladi. Crash va ANR qizil fonda, sonlari pastda, holat qatorida
+  ogohlantirish. «Saqlash» — to'liq formatda, `~/Documents/myscrcpy/`. Oyna doim ekranga sig'adi.
 - **Makro** — ● bosib harakatlarni bajaring, yana ● — `~/Documents/myscrcpy/macros/*.json` ga saqlanadi.
   Ijro: tezlik (0.25–8×) va takrorlash soni. Koordinatalar nisbiy — boshqa sifatda ham ishlaydi.
 - **Ilovani ochish** — paket nomi bo'yicha (avtomatik to'ldirish), ixtiyoriy force-stop bilan toza ishga tushirish.
