@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=myscrcpy
+GenericName=Android Screen Mirror
+GenericName[uz]=Android ekran ko'rsatgich
+Comment=Show and control an Android phone or Android TV screen on the computer
+Comment[uz]=Android telefon yoki TV ekranini kompyuterda ko'rsatish va boshqarish
+Exec=myscrcpy
+Icon=myscrcpy
+Terminal=false
+Categories=Utility;
+Keywords=android;adb;scrcpy;mirror;screen;phone;telefon;tv;televizor;androidtv;
+StartupNotify=true
+StartupWMClass=myscrcpy

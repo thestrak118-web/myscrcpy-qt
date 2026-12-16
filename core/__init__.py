@@ -1,0 +1,1 @@
+"""myscrcpy-qt yadro modullari."""

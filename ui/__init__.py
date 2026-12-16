@@ -1,0 +1,1 @@
+"""myscrcpy-qt grafik interfeysi."""
