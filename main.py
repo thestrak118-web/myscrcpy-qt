@@ -19,7 +19,7 @@ from core.adb_manager import AdbError, AdbManager  # noqa: E402
 from ui.main_window import MainWindow  # noqa: E402
 from ui.theme import apply_dark_theme  # noqa: E402
 
-__version__ = "1.4.1"
+__version__ = "1.4.2"
 
 
 def bitrate(value: str) -> int:

@@ -176,3 +176,68 @@ def make_icon(kind: str, color: str = "#e6e8eb", width: float = 2.6) -> QIcon:
         icon.addPixmap(_pixmap(kind, color, scale, width), QIcon.Mode.Normal)
         icon.addPixmap(_pixmap(kind, DISABLED, scale, width), QIcon.Mode.Disabled)
     return icon
+
+
+# ---------------------------------------------------------------- holat nishonlari («TV qidirish» qatorlari)
+# kalit (row_state belgisi) -> (rang, chizma)
+STATUS_BADGES = {"✅": ("#22c55e", "check"), "▶": ("#3b82f6", "play"), "⏳": ("#f59e0b", "dots"),
+                 "⚠": ("#f59e0b", "bang"), "✖": ("#ef4444", "cross"), "❔": ("#6b7280", "question")}
+
+
+def status_pixmap(key: str, size: int = 34, scale: int = 2) -> QPixmap:
+    """Rangli doira ichida belgi: ✓ tayyor, ▶ ko'rsatilmoqda, … kutilmoqda, ! diqqat, ✕ mos emas, ? noma'lum."""
+    color, glyph = STATUS_BADGES.get(key, STATUS_BADGES["❔"])
+    pm = QPixmap(size * scale, size * scale)
+    pm.setDevicePixelRatio(scale)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    base = QColor(color)
+    ring = QColor(base)
+    ring.setAlpha(60)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(ring)
+    p.drawEllipse(QRectF(0, 0, size, size))
+    p.setBrush(base)
+    inset = size * 0.14
+    p.drawEllipse(QRectF(inset, inset, size - 2 * inset, size - 2 * inset))
+    k = size / 34.0
+    pen = QPen(QColor("#ffffff"), 2.6 * k)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+
+    def pt(x: float, y: float) -> QPointF:
+        return QPointF(x * k, y * k)
+
+    if glyph == "check":
+        p.drawPolyline(QPolygonF([pt(11, 17.5), pt(15.2, 21.5), pt(23, 13)]))
+    elif glyph == "play":
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#ffffff"))
+        p.drawPolygon(QPolygonF([pt(14, 11.5), pt(14, 22.5), pt(23, 17)]))
+    elif glyph == "dots":
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#ffffff"))
+        for x in (11.5, 17, 22.5):
+            p.drawEllipse(pt(x, 17), 1.9 * k, 1.9 * k)
+    elif glyph == "bang":
+        p.drawLine(pt(17, 10.5), pt(17, 18.5))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#ffffff"))
+        p.drawEllipse(pt(17, 23), 1.8 * k, 1.8 * k)
+    elif glyph == "cross":
+        p.drawLine(pt(12.5, 12.5), pt(21.5, 21.5))
+        p.drawLine(pt(21.5, 12.5), pt(12.5, 21.5))
+    else:                                   # savol belgisi
+        path = QPainterPath()
+        path.moveTo(pt(13, 14))
+        path.cubicTo(pt(13, 9.5), pt(21, 9.5), pt(21, 14))
+        path.cubicTo(pt(21, 17), pt(17, 17), pt(17, 20))
+        p.drawPath(path)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#ffffff"))
+        p.drawEllipse(pt(17, 24), 1.7 * k, 1.7 * k)
+    p.end()
+    return pm

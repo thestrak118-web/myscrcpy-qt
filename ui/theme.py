@@ -79,6 +79,14 @@ QToolButton#RemoteOk {{ background: #1e3a5f; border-color: {ACCENT}; color: #fff
 #TvRow {{ background: {SURFACE_2}; border: 1px solid {BORDER}; border-radius: 10px; }}
 #TvRow QLabel {{ background: transparent; }}
 QLabel#TvIcon {{ font-size: 18px; }}
+QLabel#TvBadge {{ background: transparent; }}
+QLabel#Step {{ color: {MUTED}; background: transparent; padding: 3px 0; }}
+QLabel#HelpCard {{ background: {SURFACE_2}; border: 1px solid {BORDER}; border-radius: 10px; padding: 10px 14px;
+                   color: {TEXT}; }}
+QLabel#Problem {{ background: #3b1215; border: 1px solid #7f1d1d; border-radius: 8px; padding: 7px 10px;
+                  color: #fca5a5; }}
+QToolButton#Disclosure {{ background: transparent; border: none; color: #7dd3fc; padding: 2px 0; font-weight: 600; }}
+QToolButton#Disclosure:hover {{ color: #bae6fd; }}
 QToolButton#SidebarHandle {{
     background: {SURFACE}; border: none; border-left: 1px solid {BORDER}; color: {MUTED};
     font-size: 15px; font-weight: 600; padding: 0;

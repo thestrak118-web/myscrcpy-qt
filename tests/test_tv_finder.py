@@ -300,7 +300,8 @@ class TestDialog(unittest.TestCase):
         dlg.hide()
         dlg.show_problem("192.168.1.30:5555: qurilma ruxsat bermadi")
         self.assertTrue(dlg.isVisible())
-        self.assertTrue(dlg.status.text().startswith("⚠ 192.168.1.30:5555"))
+        self.assertFalse(dlg.problem.isHidden())
+        self.assertTrue(dlg.problem.text().startswith("192.168.1.30:5555"))
 
     def test_empty_result_message(self):
         from ui.tv_search import TvSearchDialog
@@ -308,6 +309,38 @@ class TestDialog(unittest.TestCase):
         dlg.result = tf.TvSearchResult(networks=["192.168.1.0/24"], scanned=253, seconds=3.0)
         dlg.render()
         self.assertIn("Televizor topilmadi", dlg.status.text())
+        self.assertEqual(dlg.pages.currentIndex(), dlg.PAGE_EMPTY)
+        self.assertTrue(dlg.help_btn.isChecked())                  # ADB yo'riqnomasi o'zi ochiladi
+
+    def test_search_progress_steps(self):
+        from ui.tv_search import TvSearchDialog, step_index
+        self.assertEqual(step_index("ADB porti tekshirilmoqda (253 manzil)..."), 0)
+        self.assertEqual(step_index("Televizor xizmatlari tekshirilmoqda..."), 1)
+        self.assertEqual(step_index("Qurilma nomlari olinmoqda..."), 2)
+        self.assertEqual(step_index("boshqa"), -1)
+        started = []
+        dlg = TvSearchDialog(lambda *a, **k: started.append(a), lambda: {}, {})
+        dlg.search()
+        self.assertTrue(dlg.searching and started)
+        self.assertEqual(dlg.pages.currentIndex(), dlg.PAGE_SEARCH)
+        self.assertFalse(dlg.again_btn.isEnabled())
+        dlg._on_progress("Televizor xizmatlari tekshirilmoqda...")
+        self.assertIn("✓", dlg.step_labels[0].text())
+        self.assertIn("<b>", dlg.step_labels[1].text())
+        dlg._on_result(tf.TvSearchResult(candidates=[
+            tf.TvCandidate("192.168.1.30", name="Mi TV", platform="android", is_tv=True,
+                           adb_addr="192.168.1.30:5555")], scanned=253))
+        self.assertEqual(dlg.pages.currentIndex(), dlg.PAGE_LIST)
+        self.assertFalse(dlg.help_btn.isChecked())                 # hammasi tayyor — yordam yopiq
+        self.assertTrue(dlg.again_btn.isEnabled())
+
+    def test_non_android_tv_hint(self):
+        from ui.tv_search import row_state
+        webos = tf.TvCandidate("192.168.1.19", name="webOS TV 65QW700U", platform="lg", is_tv=True)
+        icon, kind, text, action = row_state(webos, {}, {})
+        self.assertEqual((icon, action), ("✖", None))
+        self.assertIn("webOS", kind)
+        self.assertIn("Smart View", text)
 
 
 if __name__ == "__main__":

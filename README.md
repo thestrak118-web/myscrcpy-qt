@@ -49,7 +49,8 @@ ui/main_window.py          ulanish paneli, yon panel, menyu, drag-and-drop, klav
 ui/logcat_window.py        jonli logcat: paket/daraja/qidiruv filtri, crash/ANR ajratish, saqlash
 ui/dialogs.py              ilovani ochish va makroni ijro etish dialoglari
 ui/tv_remote.py            TV pulti paneli (D-pad, OK, Orqaga, Menyu, ovoz, media, kanal)
-ui/tv_search.py            «📺 TV qidirish» oynasi: topilgan TV'lar, holati va «Ulash» tugmasi
+ui/tv_search.py            «TV qidirish» oynasi: qidiruv bosqichlari, topilgan TV'lar, holati va «Ulash» tugmasi
+ui/widgets.py              aylanuvchi «kutilmoqda» belgisi (Spinner)
 ui/video_widget.py         QOpenGLWidget: GPU'da masshtablash, sichqoncha -> telefon koordinatalari
 ui/icons.py, ui/theme.py   QPainter ikonkalar, dark mode
 tests/                     protokol testlari (scrcpy'ning rasmiy test vektorlari asosida)
@@ -136,7 +137,10 @@ Android 11+ / Google TV'da «Simsiz nosozliklarni tuzatish» ham ishlaydi.
   SSDP/DIAL (Samsung, LG, Sony, Fire TV...; nomi UPnP tavsifidan, faqat javob bergan IP'dan), 6466/8009 portlar;
 - har bir TV uchun holat: ✅ ADB yoqilgan → «Ulash» (TV'da ruxsat berilishi bilan ko'rsatish o'zi boshlanadi),
   ⏳ ruxsat kutilmoqda, ⚠ Android TV lekin ADB o'chiq (yo'riqnoma), ✖ Samsung/LG — Android emas;
-- hech narsa topilmasa — sabablar ro'yxati (TV o'chiq, boshqa Wi-Fi, mehmon tarmog'i, AP isolation).
+- hech narsa topilmasa — sabablar ro'yxati (TV o'chiq, boshqa Wi-Fi, mehmon tarmog'i, AP isolation);
+- qidiruv paytida bosqichlar ko'rinadi (ADB porti → TV xizmatlari → nomlar); har bir qatorda rangli holat
+  belgisi; Samsung / webOS TV uchun maslahat — telefon ekranini TV'ga «Smart View» orqali chiqarish;
+  «Android TV'da ADB'ni yoqish» yo'riqnomasi faqat kerak bo'lganda (TV yo'q yoki ADB o'chiq) o'zi ochiladi.
   Boshqa qurilma ko'rsatilayotgan bo'lsa, TV yangi oynada ochiladi.
 
 **Fonda avtomatik ulanish** (`Wi-Fi ▾` → «Tarmoqdan avtomatik topish», standart holatda yoqilgan):
