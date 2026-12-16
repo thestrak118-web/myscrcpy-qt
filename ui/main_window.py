@@ -32,6 +32,7 @@ from core.unlock import PinStore, unlock
 from .dialogs import AppLauncherDialog, MacroPlayDialog, PinDialog
 from .icons import make_icon
 from .logcat_window import LogcatWindow, documents_dir
+from .pair_dialog import PairDialog
 from .tv_remote import TvRemote
 from .tv_search import TvSearchDialog
 from .video_widget import USING_OPENGL, EmptyState, VideoWidget
@@ -60,6 +61,8 @@ DISCOVERY = {"busy": False}             # tarmoqdan qidirish bir vaqtda faqat bi
 ATTEMPTED: dict[str, float] = {}        # manzil -> oxirgi avtomatik adb connect vaqti
 DISCOVER_INTERVAL_MS = 30_000
 BAND_WARNED: set[str] = set()          # 2.4 GHz ogohlantirishi har bir qurilma uchun bir marta
+PAIRABLE: list[str] = []               # topilgan, lekin juftlanmagan «Simsiz nosozliklarni tuzatish» manzillari
+PAIR_PREFIX = "pair:"                  # qurilmalar ro'yxatida juftlash kerak bo'lgan element ma'lumoti
 # Ulanmagan paytdagi bo'sh ekran maslahatlari
 HINTS_SETUP = ("Telefon: Sozlamalar → Dasturchilar uchun → USB debugging ni yoqing va kabel bilan ulang",
                "Wi-Fi orqali: «Wi-Fi ▾» → IP manzil yoki kod bilan juftlash",
@@ -126,6 +129,7 @@ class MainWindow(QMainWindow):
     audio_status = pyqtSignal(str)
     macro_progress = pyqtSignal(int, int)
     macro_done = pyqtSignal(str)
+    discover_progress = pyqtSignal(str)
 
     def __init__(self, adb: AdbManager, args):
         super().__init__()
@@ -168,6 +172,7 @@ class MainWindow(QMainWindow):
         self._fast_wifi_active = False     # joriy ulanishda Wi-Fi tezkor rejimi qo'llandimi
         self._profile_note = ""
         self._last_error: Optional[tuple[str, str]] = None    # (sarlavha, xabar) — bo'sh ekranda ko'rsatiladi
+        self.pair_dialog: Optional[PairDialog] = None
 
         self.setWindowTitle("myscrcpy")
         self.setAcceptDrops(True)
@@ -183,6 +188,7 @@ class MainWindow(QMainWindow):
         self.audio_status.connect(lambda m: self.show_status(m, 8000))
         self.macro_progress.connect(lambda d, t: self.show_status(f"▶ Makro: {d}/{t}"))
         self.macro_done.connect(self._on_macro_done)
+        self.discover_progress.connect(lambda m: self.show_status("🔎 " + m))
         QGuiApplication.clipboard().dataChanged.connect(self._on_pc_clipboard)
 
         # Sifat/ovoz/bosishlar o'zgarsa (ulanib turganda) — yangi sozlama bilan qayta ulanamiz.
@@ -374,6 +380,20 @@ class MainWindow(QMainWindow):
         find.clicked.connect(lambda: (self.wifi_menu.hide(), self.discover_devices(manual=True)))
         grid.addWidget(find, 2, 3, 1, 2)
 
+        # 4-qator: QR / kod bilan juftlash oynasi va barcha portlarni tekshirish
+        qr_pair = QPushButton("QR / kod bilan juftlash...",
+                              toolTip="Android 11+ «Simsiz nosozliklarni tuzatish»: telefon QR kodni skanerlaydi "
+                                      "yoki 6 xonali kodni yozasiz — port o'zi topiladi")
+        qr_pair.clicked.connect(lambda: (self.wifi_menu.hide(), self.open_pair_dialog()))
+        grid.addWidget(qr_pair, 3, 0, 1, 2)
+        deep = QPushButton("Barcha portlarni tekshirish",
+                           toolTip="Telefon bitta Wi-Fi'da, lekin topilmasa: tarmoqdagi tirik qurilmalarning "
+                                   "BARCHA portlarida (1–65535) ADB qidiriladi — 30–60 soniya.\n"
+                                   "Yopiq portga javob bermaydigan qurilmalar (Windows kompyuterlari) o'tkazib "
+                                   "yuboriladi.")
+        deep.clicked.connect(lambda: (self.wifi_menu.hide(), self.discover_devices(manual=True, deep=True)))
+        grid.addWidget(deep, 3, 2, 1, 3)
+
         hint = QLabel(
             "<b>Android TV'ni ulash:</b><br>"
             "1. TV: Sozlamalar → Qurilma sozlamalari → Haqida → «Build» ni 7 marta bosing.<br>"
@@ -382,11 +402,12 @@ class MainWindow(QMainWindow):
             "3. TV kompyuter bilan bitta tarmoqda bo'lsa, dastur uni <b>o'zi topadi</b> (yoki «TV qidirish») — TV'da chiqqan "
             "ruxsat oynasini pult bilan tasdiqlang. Topilmasa, TV IP manzilini (Sozlamalar → Tarmoq) "
             "«Ulash» qatoriga yozing.<br>"
-            "<b>Android 11+ / Google TV:</b> «Simsiz nosozliklarni tuzatish» → «Qurilmani kod bilan "
-            "juftlash» — IP:port va kodni «Juftlash» qatoriga yozing.", objectName="Muted", wordWrap=True)
+            "<b>Telefon (Android 11+, masalan Xiaomi) USB'siz:</b> «Simsiz nosozliklarni tuzatish» ni yoqing — "
+            "dastur uni o'zi topadi va <b>«QR / kod bilan juftlash»</b> oynasini ochadi (bir marta).",
+            objectName="Muted", wordWrap=True)
         hint.setTextFormat(Qt.TextFormat.RichText)
         hint.setMinimumWidth(480)
-        grid.addWidget(hint, 3, 0, 1, 5)
+        grid.addWidget(hint, 4, 0, 1, 5)
 
         action = QWidgetAction(menu)
         action.setDefaultWidget(box)
@@ -586,6 +607,14 @@ class MainWindow(QMainWindow):
                                action="Qayta ulanish" if ready else "",
                                hints=() if ready else HINTS_SETUP)
             dot = "error"
+        elif serial and str(serial).startswith(PAIR_PREFIX):
+            addr = str(serial)[len(PAIR_PREFIX):]
+            state = EmptyState("Telefon topildi — juftlash kerak",
+                               f"{addr.rsplit(':', 1)[0]} da «Simsiz nosozliklarni tuzatish» yoqilgan, lekin bu "
+                               "kompyuter u bilan hali juftlanmagan", "wait", action="Juftlash",
+                               hints=("Bir marta: QR kodni telefon bilan skanerlang yoki 6 xonali kodni yozing",
+                                      "Keyingi safar o'zi ulanadi"))
+            dot = "busy"
         elif dev is None:
             state = EmptyState("Qurilma topilmadi",
                                "Telefonni USB kabel bilan ulang yoki u bilan bitta Wi-Fi tarmog'ida bo'ling",
@@ -625,6 +654,21 @@ class MainWindow(QMainWindow):
         if not self.session and not self.connecting:
             self.toggle_connection()
 
+    # ------------------------------------------------------------ juftlash (Simsiz nosozliklarni tuzatish)
+    def open_pair_dialog(self, addr: str = "") -> None:
+        if self.pair_dialog is not None and self.pair_dialog.isVisible():
+            self.pair_dialog.raise_()
+            self.pair_dialog.activateWindow()
+            return
+        self.pair_dialog = PairDialog(self.adb, self.run_task, addr, self)
+        self.pair_dialog.paired.connect(self._on_paired_connected)
+        self.pair_dialog.show()
+
+    def _on_paired_connected(self, address: str) -> None:
+        ip = address.rsplit(":", 1)[0]
+        PAIRABLE[:] = [a for a in PAIRABLE if a.rsplit(":", 1)[0] != ip]
+        self._open_device(address)          # ro'yxatda paydo bo'lishi bilan ko'rsatish o'zi boshlanadi
+
     # ============================================================ qurilmalar
     def refresh_devices(self, force: bool = False) -> None:
         if self._closing or self.refreshing or self.connecting or (self.session and not force):
@@ -653,12 +697,17 @@ class MainWindow(QMainWindow):
             kind = "tv" if TV_KIND.get(d.serial) else ("wifi" if d.is_wifi else "usb")
             self.device_combo.addItem(make_icon(kind, "#9aa4b2", width=3.4),
                                       self._short_name(d) + state + busy, d.serial)
-        if not devs:
+        dev_ips = {d.serial.rsplit(":", 1)[0] for d in devs if d.is_wifi}
+        PAIRABLE[:] = [a for a in PAIRABLE if a.rsplit(":", 1)[0] not in dev_ips]   # juftlanib ulangan
+        for addr in PAIRABLE:
+            self.device_combo.addItem(make_icon("wifi", "#f59e0b", width=3.4),
+                                      f"{addr.rsplit(':', 1)[0]} — juftlash kerak", PAIR_PREFIX + addr)
+        if not devs and not PAIRABLE:
             self.device_combo.addItem("Qurilma topilmadi", None)
         idx = self.device_combo.findData(current) if current else -1
         if idx < 0:
             free = [i for i, d in enumerate(devs) if d.ready and ACTIVE.get(d.serial) in (None, self)]
-            idx = free[0] if free else 0
+            idx = free[0] if free else (len(devs) if PAIRABLE else 0)   # tayyor yo'q — juftlash elementi
         if self.device_combo.itemData(idx) != current:
             self._last_error = None             # boshqa qurilma tanlandi — eski xato tegishli emas
         self.device_combo.setCurrentIndex(idx)
@@ -666,7 +715,7 @@ class MainWindow(QMainWindow):
         serial = self.device_combo.currentData()
         self.device_combo.setToolTip(f"Qurilma: {serial}" if serial else "Qurilma")
         if not self.session:
-            self.connect_btn.setEnabled(any(d.ready for d in devs))
+            self.connect_btn.setEnabled(any(d.ready for d in devs) or bool(PAIRABLE))
             if not self.connecting:
                 self._update_empty_state()
         pend = self._pending_serial
@@ -715,21 +764,25 @@ class MainWindow(QMainWindow):
         if on:
             self.discover_devices(manual=True)
 
-    def discover_devices(self, manual: bool = False) -> None:
-        """Mahalliy tarmoqdan ADB yoqilgan TV/telefonlarni qidiradi va yangilariga ulanadi (fonda)."""
+    def discover_devices(self, manual: bool = False, deep: bool = False) -> None:
+        """Mahalliy tarmoqdan ADB yoqilgan TV/telefonlarni qidiradi va yangilariga ulanadi (fonda).
+        deep=True — tirik qurilmalarning barcha portlari ham tekshiriladi (30–60 s)."""
         if self._closing:
             return
         if DISCOVERY["busy"]:
             if manual:
-                self.show_status("🔎 Tarmoqdan qidiruv davom etmoqda...", 3000)
+                self.show_status("🔎 Tarmoqdan qidiruv davom etmoqda — tugashini kuting...", 4000)
             return
         if not manual and (not self.discover_cb.isChecked() or self.session or self.connecting):
             return
         DISCOVERY["busy"] = True
-        if manual:
+        if deep:
+            self.show_status("🔎 Barcha portlar tekshirilmoqda (30–60 soniya)...")
+        elif manual:
             self.show_status("🔎 Tarmoqdan Android TV / telefon qidirilmoqda...")
         fallback_known = set(self.devices)
         adb = self.adb
+        progress = self.discover_progress.emit if (manual or deep) else None
 
         def work() -> discovery.DiscoveryResult:
             try:
@@ -737,7 +790,8 @@ class MainWindow(QMainWindow):
                     known = {d.serial for d in adb.devices()}   # eng so'nggi ro'yxat
                 except AdbError:
                     known = fallback_known
-                return discovery.find_and_connect(adb, known, ATTEMPTED, force=manual)
+                return discovery.find_and_connect(adb, known, ATTEMPTED, force=manual, deep=deep,
+                                                  progress=progress)
             finally:
                 DISCOVERY["busy"] = False
 
@@ -745,8 +799,21 @@ class MainWindow(QMainWindow):
                       on_fail=lambda msg: manual and self.show_error(f"Tarmoqdan qidirib bo'lmadi: {msg}"))
 
     def _on_discovered(self, res: discovery.DiscoveryResult, manual: bool) -> None:
+        new_pairable = [a for a in res.need_pairing if a not in PAIRABLE]
+        for addr in res.need_pairing:
+            ip = addr.rsplit(":", 1)[0]
+            PAIRABLE[:] = [a for a in PAIRABLE if a.rsplit(":", 1)[0] != ip] + [addr]   # port o'zgargan bo'lsa
+        if res.need_pairing:
+            self._fill_devices(list(self.devices.values()))    # ro'yxatda «juftlash kerak» elementi
         if res.connected or res.unauthorized:
             self.refresh_devices(force=True)
+        if res.need_pairing and not (res.connected or res.unauthorized):
+            ips = ", ".join(a.rsplit(":", 1)[0] for a in res.need_pairing)
+            self.show_status(f"📱 Topildi: {ips} — «Simsiz nosozliklarni tuzatish» yoqilgan, bir marta juftlash "
+                             "kerak (QR yoki 6 xonali kod)", 20000)
+            if manual or new_pairable:          # o'zi so'radi yoki yangi telefon — juftlash oynasini ochamiz
+                self.open_pair_dialog(res.need_pairing[0])
+            return
         if res.unauthorized:
             self.show_status(f"📺 Topildi: {', '.join(res.unauthorized)} — qurilma ekranidagi «Nosozliklarni "
                              "tuzatishga ruxsat berish» oynasini pult bilan tasdiqlang", 20000)
@@ -755,11 +822,17 @@ class MainWindow(QMainWindow):
         elif manual:
             nets = ", ".join(res.networks) or "mahalliy tarmoq topilmadi"
             msg = f"Tarmoqda yangi qurilma topilmadi ({nets}, {res.scanned} ta manzil tekshirildi)."
+            if res.deep is not None:
+                d = res.deep
+                msg = (f"Barcha portlar tekshirildi: {len(d.scanned_hosts)} ta qurilma × 65 535 port "
+                       f"({d.seconds:.0f} s), {len(d.skipped_hosts)} tasi yopiq portga javob bermaydi "
+                       "(Windows / uxlab yotgan qurilma) — yangi ADB topilmadi.")
             if res.failed:
                 msg += " Ulanib bo'lmadi: " + "; ".join(f"{a}: {e[:60]}" for a, e in res.failed.items())
             else:
-                msg += " TV'da «USB debugging» yoki «Tarmoq orqali nosozliklarni tuzatish» yoqilganmi?"
-            self.show_status(msg, 12000)
+                msg += (" Telefonda «Simsiz nosozliklarni tuzatish» yoqilganmi? Yoki USB orqali ulab «USB → Wi-Fi» "
+                        "bosing. TV'da — «USB debugging» / «Tarmoq orqali nosozliklarni tuzatish».")
+            self.show_status(msg, 20000)
 
     def connect_wifi(self) -> None:
         self.wifi_menu.hide()
@@ -791,6 +864,7 @@ class MainWindow(QMainWindow):
             self.tv_dialog = TvSearchDialog(self.run_task, lambda: dict(self.devices), TV_KIND, self,
                                             active=lambda: set(ACTIVE))
             self.tv_dialog.connect_requested.connect(self._connect_from_search)
+            self.tv_dialog.deep_requested.connect(lambda: self.discover_devices(manual=True, deep=True))
         self.tv_dialog.show()
         self.tv_dialog.raise_()
         self.tv_dialog.activateWindow()
@@ -817,6 +891,11 @@ class MainWindow(QMainWindow):
         self.show_status(f"{addr} ga ulanmoqda...")
 
         def failed(msg: str) -> None:
+            if "ruxsat" not in msg and not addr.endswith(":5555"):
+                # Simsiz nosozliklarni tuzatish porti: kompyuter hali juftlanmagan — juftlash oynasi
+                self.show_status(f"📱 {addr} — bir marta juftlash kerak", 10000)
+                self.open_pair_dialog(addr)
+                return
             self.show_error(msg)
             if "ruxsat" in msg:                 # TV'da tasdiqlanishi bilan o'zi ulanadi
                 self._pending_serial = addr
@@ -873,6 +952,8 @@ class MainWindow(QMainWindow):
             return
         self._pending_serial = None             # foydalanuvchi o'zi tanladi
         serial = self.device_combo.currentData()
+        if serial and str(serial).startswith(PAIR_PREFIX):  # topilgan, lekin juftlanmagan telefon
+            return self.open_pair_dialog(str(serial)[len(PAIR_PREFIX):])
         dev = self.devices.get(serial)
         if not serial or not dev:
             return self.show_error("Qurilma tanlanmagan")

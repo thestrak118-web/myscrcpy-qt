@@ -34,6 +34,8 @@ MDNS_ADDR = ("224.0.0.251", 5353)
 SSDP_ADDR = ("239.255.255.250", 1900)
 MDNS_SERVICES = ("_androidtvremote2._tcp.local", "_googlecast._tcp.local",
                  "_adb-tls-connect._tcp.local", "_adb._tcp.local")
+PAIRING_SERVICE = "_adb-tls-pairing._tcp.local"       # telefonda «juftlash» oynasi ochiq bo'lsa e'lon qilinadi
+KNOWN_SERVICES = MDNS_SERVICES + (PAIRING_SERVICE,)
 SSDP_TARGETS = ("urn:dial-multiscreen-org:service:dial:1", "urn:schemas-upnp-org:device:MediaRenderer:1",
                 "urn:samsung.com:device:RemoteControlReceiver:1", "urn:lge-com:service:webos-second-screen:1")
 TV_PORTS = {6466: "androidtv", 8009: "cast"}
@@ -134,7 +136,7 @@ class MdnsHost:
 
 
 def _service_key(name: str) -> Optional[str]:
-    for s in MDNS_SERVICES:
+    for s in KNOWN_SERVICES:
         if name.lower().endswith(s.lower()):
             return s.split(".")[0].lstrip("_")
     return None
@@ -159,13 +161,14 @@ def merge_mdns(host: MdnsHost, recs: list[tuple[str, int, object]]) -> None:
                 host.ports[key] = value[0]
 
 
-def mdns_browse(local_ips: list[str], timeout: float = 2.5) -> dict[str, MdnsHost]:
+def mdns_browse(local_ips: list[str], timeout: float = 2.5,
+                services: tuple[str, ...] = MDNS_SERVICES) -> dict[str, MdnsHost]:
     """Har bir mahalliy interfeysdan so'rov yuborib, javoblarni IP bo'yicha yig'adi."""
     hosts: dict[str, MdnsHost] = {}
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP) as s:
         s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
         s.settimeout(0.3)
-        query = mdns_query()
+        query = mdns_query(services)
         for attempt in range(2):
             for ip in local_ips or [""]:
                 try:

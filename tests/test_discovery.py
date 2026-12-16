@@ -214,6 +214,7 @@ class TestFindAndConnect(unittest.TestCase):
                     mock.patch.object(d, "ADB_PORT", srv.port), \
                     mock.patch.object(d, "scan_hosts", side_effect=lambda hosts: [f"{h}:{srv.port}" for h in hosts
                                                                                 if d.probe_adb(h, srv.port)]), \
+                    mock.patch.object(d, "mdns_adb", return_value={}), \
                     mock.patch.object(self.adb, "run", side_effect=self.fake_run(lambda a: "connected to " + a)):
                 res = d.find_and_connect(self.adb, set(), {}, networks=nets, now=0.0)
             self.assertIn(f"127.0.0.1:{srv.port}", res.connected)
@@ -228,6 +229,102 @@ class TestFindAndConnect(unittest.TestCase):
         with mock.patch.object(self.adb, "run", side_effect=run):
             res = d.find_and_connect(self.adb, set(), {}, networks=[], now=0.0)
         self.assertEqual((res.connected, res.unauthorized, res.failed), ([], [], {}))
+
+
+def stls_reply() -> bytes:   # «Simsiz nosozliklarni tuzatish» porti: TLS'ga o'tishni so'raydi
+    return d.adb_packet(d.A_STLS, 0x01000000, 0, b"")
+
+
+class TestWirelessDebugging(unittest.TestCase):
+    """1.4.3: Xiaomi «Simsiz nosozliklarni tuzatish» — tasodifiy port, juftlash kerak."""
+
+    def setUp(self):
+        self.adb = AdbManager(adb_path="adb")
+        self.connects = []
+
+    def test_reply_kinds(self):
+        self.assertEqual(d.adb_reply_kind(stls_reply()), "tls")
+        self.assertEqual(d.adb_reply_kind(auth_reply()), "auth")
+        self.assertIsNone(d.adb_reply_kind(b"HTTP/1.1 400 Bad Request\r\n\r\n" + b"x" * 24))
+        srv = FakeServer(stls_reply())
+        try:
+            self.assertEqual(d.probe_kind("127.0.0.1", srv.port, 1, 2), "tls")
+        finally:
+            srv.close()
+
+    def test_parse_neighbors_and_random_mac(self):
+        out = ("192.168.1.1 dev wlan0 lladdr 0c:ef:15:54:5d:60 REACHABLE\n"
+               "192.168.1.15 dev wlan0 lladdr DA:F6:79:2C:23:C5 STALE\n"
+               "192.168.1.19 dev wlan0  FAILED\n"
+               "fe80::1 dev wlan0 lladdr 0c:ef:15:54:5d:60 router REACHABLE\n")
+        self.assertEqual(d.parse_neighbors(out), {"192.168.1.1": "0c:ef:15:54:5d:60",
+                                                  "192.168.1.15": "da:f6:79:2c:23:c5"})
+        self.assertTrue(d.is_random_mac("da:f6:79:2c:23:c5"))      # Android 10+ tasodifiy MAC
+        self.assertFalse(d.is_random_mac("0c:ef:15:54:5d:60"))     # router — ishlab chiqaruvchi MAC'i
+        self.assertEqual(d.parse_gateways("default via 192.168.1.1 dev wlan0 proto dhcp metric 600\n"),
+                         {"192.168.1.1"})
+
+    def test_deep_scan_finds_adb_on_any_port(self):
+        srv = FakeServer(stls_reply())
+        other = FakeServer(b"SSH-2.0-OpenSSH_9.6\r\n" + b" " * 24)   # ochiq, lekin ADB emas
+        try:
+            lo = min(srv.port, other.port) - 30
+            hi = max(srv.port, other.port) + 30
+            msgs = []
+            res = d.deep_scan(["127.0.0.1"], msgs.append, ports=range(lo, hi + 1), timeout=1.0)
+            self.assertEqual(res.scanned_hosts, ["127.0.0.1"])      # yopiq portga RST qaytaradi
+            self.assertEqual(res.found, {f"127.0.0.1:{srv.port}": "tls"})
+            self.assertIn(other.port, res.open_ports["127.0.0.1"])
+            self.assertTrue(any("yopiq portga" in m for m in msgs))
+        finally:
+            srv.close()
+            other.close()
+
+    def test_deep_scan_skips_silent_hosts(self):
+        with mock.patch.object(d, "_connect_scan", side_effect=self._all_timeout):
+            res = d.deep_scan(["192.168.1.3", "192.168.1.4"])
+        self.assertEqual(res.skipped_hosts, ["192.168.1.3", "192.168.1.4"])   # Windows: paket tashlanadi
+        self.assertEqual((res.scanned_hosts, res.found), ([], {}))
+
+    @staticmethod
+    async def _all_timeout(pairs, _concurrency, _timeout, on_result):
+        for host, port in pairs:
+            on_result(host, port, "timeout")
+
+    def fake_run(self, connect_out):
+        def run(*args, serial=None, timeout=30):
+            if args[:2] == ("mdns", "services"):
+                return ""                       # adb'ning mDNS'i hech narsa topmaydi (foydalanuvchi kompyuteri)
+            if args[0] == "connect":
+                self.connects.append(args[1])
+                return connect_out(args[1])
+            raise AssertionError(args)
+        return run
+
+    def test_own_mdns_finds_wireless_debugging_and_needs_pairing(self):
+        nets = [ipaddress.IPv4Interface("192.168.1.16/24")]
+        with mock.patch.object(d, "mdns_adb", return_value={"192.168.1.15:46201": "tls",
+                                                            "192.168.1.6:5555": ""}), \
+                mock.patch.object(d, "scan_hosts", return_value=[]), \
+                mock.patch.object(self.adb, "run", side_effect=self.fake_run(
+                    lambda a: f"failed to connect to {a}")):
+            res = d.find_and_connect(self.adb, {"192.168.1.6:5555"}, {}, networks=nets, now=0.0)
+        self.assertEqual(self.connects, ["192.168.1.15:46201"])       # ulangan Samsung qayta ulanmaydi
+        self.assertEqual(res.need_pairing, ["192.168.1.15:46201"])
+        self.assertEqual(res.failed, {})
+
+    def test_deep_results_are_connected(self):
+        nets = [ipaddress.IPv4Interface("192.168.1.16/24")]
+        deep = d.DeepScanResult(found={"192.168.1.40:5555": "auth"}, scanned_hosts=["192.168.1.40"])
+        with mock.patch.object(d, "mdns_adb", return_value={}), \
+                mock.patch.object(d, "scan_hosts", return_value=[]), \
+                mock.patch.object(d, "live_hosts", return_value=["192.168.1.40"]) as live, \
+                mock.patch.object(d, "deep_scan", return_value=deep), \
+                mock.patch.object(self.adb, "run", side_effect=self.fake_run(lambda a: "connected to " + a)):
+            res = d.find_and_connect(self.adb, set(), {}, networks=nets, now=0.0, deep=True)
+        live.assert_called_once()
+        self.assertEqual(res.connected, ["192.168.1.40:5555"])
+        self.assertIs(res.deep, deep)
 
 
 if __name__ == "__main__":

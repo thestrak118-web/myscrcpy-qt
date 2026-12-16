@@ -51,6 +51,7 @@ ui/dialogs.py              ilovani ochish va makroni ijro etish dialoglari
 ui/tv_remote.py            TV pulti paneli (D-pad, OK, Orqaga, Menyu, ovoz, media, kanal)
 ui/tv_search.py            «TV qidirish» oynasi: qidiruv bosqichlari, topilgan TV'lar, holati va «Ulash» tugmasi
 ui/widgets.py              aylanuvchi «kutilmoqda» belgisi (Spinner)
+ui/pair_dialog.py          «Telefonni Wi-Fi orqali juftlash»: QR kod yoki 6 xonali kod, port mDNS'dan
 ui/video_widget.py         QOpenGLWidget: GPU'da masshtablash, sichqoncha -> telefon koordinatalari
 ui/icons.py, ui/theme.py   QPainter ikonkalar, dark mode
 tests/                     protokol testlari (scrcpy'ning rasmiy test vektorlari asosida)
@@ -152,6 +153,27 @@ Android 11+ / Google TV'da «Simsiz nosozliklarni tuzatish» ham ishlaydi.
   («Har doim ruxsat berish» belgilansa, keyingi safar so'ralmaydi). Rad etilgan manzilga 5 daqiqa qayta urinilmaydi.
 
 Qo'lda: `Wi-Fi ▾` → TV IP manzili → «Ulash» yoki «Juftlash» (IP:port + 6 xonali kod).
+
+### Telefon Wi-Fi orqali, USB'siz (Android 11+, masalan Xiaomi) — 1.4.3
+
+Telefonda: Sozlamalar → (Xiaomi: Qo'shimcha sozlamalar →) Dasturchilar uchun → **Simsiz nosozliklarni tuzatish**.
+Bu rejimda telefon **tasodifiy portda** (masalan 46201) kutadi va o'zini mDNS orqali e'lon qiladi:
+- dastur endi o'zining mDNS so'rovi bilan ham qidiradi (ba'zi kompyuterlarda `adb mdns services` bo'sh qaytadi —
+  avval shu sababli telefon umuman topilmasdi) — ⟳ va har 30 soniyadagi avtomatik qidiruvda ~4 s;
+- topilgan, lekin juftlanmagan telefon ro'yxatda **«192.168.1.15 — juftlash kerak»** bo'lib chiqadi va
+  **juftlash oynasi** ochiladi: **QR kod** (telefonda «QR kod bilan qurilmani juftlash» → skanerlash — hech narsa
+  yozilmaydi) yoki **6 xonali kod** (IP:port telefon oynasidan o'zi to'ldiriladi). Bir marta juftlangach o'zi ulanadi.
+  QR uchun `python3-qrcode` kerak (bo'lmasa faqat kod bilan).
+
+**Barcha portlarni tekshirish** (`Wi-Fi ▾` yoki «TV qidirish» oynasida) — mDNS ham topmasa: tarmoqdagi tirik
+qurilmalarning **barcha portlari (1–65535)** tekshiriladi va har bir ochiq portga ADB `CNXN` yuborib ko'riladi.
+Avval har bir qurilmaga 16 ta port bilan «yopiq portga javob beradimi» sinovi: Android darhol RST qaytaradi,
+Windows kompyuterlari paketni tashlab yuboradi — ular o'tkazib yuboriladi (o'lchov: 13 qurilma to'liq — 233 s,
+shu saralash bilan — 34 s). Router va o'zimiz tekshirilmaydi; faqat xususiy tarmoqda.
+
+Telefonda hech qanday tarmoq ADB'si yoqilmagan bo'lsa (faqat USB debugging), unda tarmoqda ochiq ADB porti
+umuman bo'lmaydi — hech qanday skaner topa olmaydi. Unda: «Simsiz nosozliklarni tuzatish» ni yoqing yoki USB bilan
+ulab «USB → Wi-Fi» bosing.
 
 **TV'ni aniqlash:** `ro.build.characteristics=tv` yoki `android.software.leanback` / `android.hardware.type.television`.
 Ro'yxatda TV televizor ikonkasi bilan ko'rinadi; ulanganda sarlavhada `[TV]` va video ostida **TV pulti** chiqadi.

@@ -177,13 +177,14 @@ class AdbManager:
             raise AdbError(wifi_error_hint(address, out))
         return address
 
-    def pair(self, address: str, code: str) -> str:
-        """Android 11+ «Simsiz nosozliklarni tuzatish» — USB'siz juftlash (adb pair)."""
+    def pair(self, address: str, code: str, qr: bool = False) -> str:
+        """Android 11+ «Simsiz nosozliklarni tuzatish» — USB'siz juftlash (adb pair).
+        qr=True — QR kod orqali: kod o'rniga QR'dagi parol (harf va raqamlar)."""
         address, code = address.strip(), code.strip()
         if not re.fullmatch(r"[\w.\-]+:\d{1,5}", address):
             raise AdbError("Juftlash manzili IP:port ko'rinishida bo'lishi kerak — telefondagi "
                            "«Qurilmani kod bilan juftlash» oynasidagi manzil")
-        if not re.fullmatch(r"\d{6}", code):
+        if not re.fullmatch(r"[A-Za-z0-9]{6,32}" if qr else r"\d{6}", code):
             raise AdbError("Juftlash kodi 6 ta raqamdan iborat")
         try:
             out = self.run("pair", address, code, timeout=25)

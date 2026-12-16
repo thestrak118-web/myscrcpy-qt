@@ -61,6 +61,8 @@ def row_state(c: TvCandidate, devices: dict[str, Device], tv_kind: dict[str, boo
     if dev is not None and dev.state == "unauthorized":
         return "⏳", kind, "Ekrandagi «Nosozliklarni tuzatishga ruxsat berish» oynasini pult bilan tasdiqlang", \
             "Qayta urinish"
+    if c.adb_addr and "adb-tls-connect" in c.signals:
+        return "✅", kind, "«Simsiz nosozliklarni tuzatish» yoqilgan — birinchi marta juftlash so'raladi", "Ulash"
     if c.adb_addr:
         return "✅", kind, "ADB yoqilgan — ulanish mumkin", "Ulash"
     if c.platform == "android":
@@ -79,6 +81,7 @@ def step_index(message: str) -> int:
 
 class TvSearchDialog(QDialog):
     connect_requested = pyqtSignal(str)       # ulanish kerak bo'lgan ADB manzil (ip:port)
+    deep_requested = pyqtSignal()             # «Barcha portlar» — asosiy oynada chuqur qidiruv
     _progress = pyqtSignal(str)               # fon oqimidan holat matni
 
     PAGE_SEARCH, PAGE_LIST, PAGE_EMPTY = range(3)
@@ -135,6 +138,11 @@ class TvSearchDialog(QDialog):
         self._set_help(False)
 
         buttons = QHBoxLayout()
+        deep = QPushButton("Barcha portlarni tekshirish",
+                           toolTip="Qurilma bitta Wi-Fi'da, lekin ro'yxatda yo'q bo'lsa: tirik qurilmalarning barcha "
+                                   "portlarida (1–65535) ADB qidiriladi — 30–60 soniya, natija asosiy oynada")
+        deep.clicked.connect(lambda: (self.close(), self.deep_requested.emit()))
+        buttons.addWidget(deep)
         buttons.addStretch(1)
         self.again_btn = QPushButton(" Qayta qidirish", icon=make_icon("refresh", width=3.4))
         self.again_btn.clicked.connect(self.search)
