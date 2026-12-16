@@ -6,14 +6,15 @@ from __future__ import annotations
 import argparse
 import datetime
 import os
+import re
 import subprocess
 from typing import Callable, Optional
 
-from PyQt6.QtCore import (QEvent, QObject, QRegularExpression, QRunnable, QSettings, QSize, Qt, QThreadPool,
+from PyQt6.QtCore import (QEvent, QObject, QRunnable, QSettings, QSize, Qt, QThreadPool,
                           QTimer, pyqtSignal)
 from PyQt6.QtGui import (QAction, QCloseEvent, QDragEnterEvent, QDropEvent, QGuiApplication, QKeyEvent,
-                         QKeySequence, QRegularExpressionValidator)
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+                         QKeySequence)
+from PyQt6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
                              QMainWindow, QMenu, QMessageBox, QPushButton, QScrollArea, QSizePolicy,
                              QToolButton, QVBoxLayout, QWidget, QWidgetAction)
 
@@ -284,8 +285,7 @@ class MainWindow(QMainWindow):
                                           "topadi va nima qilish kerakligini ko'rsatadi)")
         self.tv_btn.clicked.connect(self.open_tv_search)
         self.wifi_btn = QToolButton(text="Wi-Fi ▾", objectName="Chip",
-                                    toolTip="Qo'lda tarmoq orqali ulanish — telefon yoki Android TV "
-                                            "(IP manzil, kod bilan juftlash, USB → Wi-Fi, avtomatik topish)")
+                                    toolTip="Wi-Fi orqali ulanish: IP manzil, USB → Wi-Fi, avtomatik topish")
         self.wifi_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.wifi_btn.setMenu(self._build_wifi_menu())
         self.connect_btn = QPushButton("Ulanish", objectName="Accent")
@@ -330,88 +330,56 @@ class MainWindow(QMainWindow):
         return b
 
     def _build_wifi_menu(self) -> QMenu:
+        """Ixcham Wi-Fi menyusi: manzil + «Ulash», ostida bir nechta oddiy band."""
         menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+
         box = QWidget(objectName="WifiBox")
-        grid = QGridLayout(box)
-        grid.setContentsMargins(10, 8, 10, 8)
-        grid.setHorizontalSpacing(6)
-        grid.setVerticalSpacing(8)
-
-        # 1-qator: IP manzil bo'yicha ulanish (telefon yoki TV)
-        grid.addWidget(QLabel("Ulash:"), 0, 0)
-        self.wifi_edit = QLineEdit(placeholderText="192.168.1.20:5555")
-        self.wifi_edit.setMinimumWidth(170)
+        row = QHBoxLayout(box)
+        row.setContentsMargins(8, 6, 8, 6)
+        row.setSpacing(6)
+        self.wifi_edit = QLineEdit(placeholderText="Telefon yoki TV IP manzili",
+                                   toolTip="Masalan 192.168.1.20 yoki 192.168.1.20:5555 — port yozilmasa 5555.\n"
+                                           "Telefon juftlanmagan bo'lsa, juftlash oynasi o'zi ochiladi.")
+        self.wifi_edit.setMinimumWidth(230)
         self.wifi_edit.returnPressed.connect(self.connect_wifi)
-        grid.addWidget(self.wifi_edit, 0, 1, 1, 2)
-        connect = QPushButton("Ulash", toolTip="adb connect <manzil> — port yozilmasa 5555")
+        row.addWidget(self.wifi_edit, 1)
+        connect = QPushButton("Ulash", objectName="Accent")
         connect.clicked.connect(self.connect_wifi)
-        grid.addWidget(connect, 0, 3)
-        self.usb_wifi_btn = QPushButton("USB → Wi-Fi",
-                                        toolTip="USB'dagi qurilmada tarmoq ADB'sini yoqib, unga ulanadi")
-        self.usb_wifi_btn.clicked.connect(self.enable_wifi)
-        grid.addWidget(self.usb_wifi_btn, 0, 4)
+        row.addWidget(connect)
+        field = QWidgetAction(menu)
+        field.setDefaultWidget(box)
+        menu.addAction(field)
+        menu.addSeparator()
 
-        # 2-qator: Android 11+ «Simsiz nosozliklarni tuzatish» — kod bilan juftlash (USB'siz)
-        grid.addWidget(QLabel("Juftlash:"), 1, 0)
-        self.pair_edit = QLineEdit(placeholderText="192.168.1.20:37123",
-                                   toolTip="Qurilmadagi «Qurilmani kod bilan juftlash» oynasidagi IP:port")
-        self.pair_edit.setMinimumWidth(150)
-        grid.addWidget(self.pair_edit, 1, 1)
-        self.pair_code_edit = QLineEdit(placeholderText="kod", maxLength=6,
-                                        toolTip="6 xonali juftlash kodi")
-        self.pair_code_edit.setValidator(QRegularExpressionValidator(QRegularExpression(r"\d{0,6}")))
-        self.pair_code_edit.setFixedWidth(70)
-        self.pair_code_edit.returnPressed.connect(self.pair_wifi)
-        grid.addWidget(self.pair_code_edit, 1, 2)
-        pair = QPushButton("Juftlash", toolTip="adb pair <IP:port> <kod> — Android 11+")
-        pair.clicked.connect(self.pair_wifi)
-        grid.addWidget(pair, 1, 3, 1, 2)
+        def item(text: str, icon: str, tip: str, slot) -> QAction:
+            a = menu.addAction(make_icon(icon), text)
+            a.setToolTip(tip)
+            a.triggered.connect(slot)
+            return a
 
-        # 3-qator: avtomatik topish
-        self.discover_cb = QCheckBox("Tarmoqdan avtomatik topish (Android TV / telefon)",
-                                     toolTip="Dastur ochilganda va har 30 soniyada (ulanmagan paytda) mahalliy "
-                                             "tarmoqdan ADB yoqilgan qurilmalarni qidiradi va ularga ulanadi:\n"
-                                             "• mDNS (Android 11+ «Simsiz nosozliklarni tuzatish»)\n"
-                                             "• 5555-port (TV'dagi «USB debugging» / «Tarmoq orqali "
-                                             "nosozliklarni tuzatish»)")
+        item("Tarmoqdan qidirish", "refresh",
+             "Bitta Wi-Fi'dagi telefon va Android TV'larni darhol qidiradi (⟳ tugmasi ham shunday)",
+             lambda: self.discover_devices(manual=True))
+        item("USB → Wi-Fi", "usb",
+             "Kabeldagi telefonni simsiz rejimga o'tkazadi (5555-port) — keyin kabelni uzsangiz bo'ladi",
+             self.enable_wifi)
+        self.discover_cb = menu.addAction("Avtomatik topish")
+        self.discover_cb.setCheckable(True)
+        self.discover_cb.setToolTip("Ulanmagan paytda har 30 soniyada tarmoqdan qidiradi va topilgan "
+                                    "qurilmaga o'zi ulanadi")
         self.discover_cb.toggled.connect(self._on_discover_toggled)
-        grid.addWidget(self.discover_cb, 2, 0, 1, 3)
-        find = QPushButton("Hozir qidirish", toolTip="Tarmoqdan darhol qidirish (⟳ tugmasi ham shunday)")
-        find.clicked.connect(lambda: (self.wifi_menu.hide(), self.discover_devices(manual=True)))
-        grid.addWidget(find, 2, 3, 1, 2)
 
-        # 4-qator: QR / kod bilan juftlash oynasi va barcha portlarni tekshirish
-        qr_pair = QPushButton("QR / kod bilan juftlash...",
-                              toolTip="Android 11+ «Simsiz nosozliklarni tuzatish»: telefon QR kodni skanerlaydi "
-                                      "yoki 6 xonali kodni yozasiz — port o'zi topiladi")
-        qr_pair.clicked.connect(lambda: (self.wifi_menu.hide(), self.open_pair_dialog()))
-        grid.addWidget(qr_pair, 3, 0, 1, 2)
-        deep = QPushButton("Barcha portlarni tekshirish",
-                           toolTip="Telefon bitta Wi-Fi'da, lekin topilmasa: tarmoqdagi tirik qurilmalarning "
-                                   "BARCHA portlarida (1–65535) ADB qidiriladi — 30–60 soniya.\n"
-                                   "Yopiq portga javob bermaydigan qurilmalar (Windows kompyuterlari) o'tkazib "
-                                   "yuboriladi.")
-        deep.clicked.connect(lambda: (self.wifi_menu.hide(), self.discover_devices(manual=True, deep=True)))
-        grid.addWidget(deep, 3, 2, 1, 3)
+        menu.addSeparator()
+        more = menu.addMenu("Qo'shimcha")
+        more.setToolTipsVisible(True)
+        pair = more.addAction("Kod / QR bilan juftlash...")
+        pair.setToolTip("Android 11+ «Simsiz nosozliklarni tuzatish» — bir martalik juftlash")
+        pair.triggered.connect(lambda: self.open_pair_dialog())
+        deep = more.addAction("Barcha portlarni tekshirish")
+        deep.setToolTip("Telefon topilmasa: tarmoqdagi qurilmalarning barcha portlari tekshiriladi (30–60 s)")
+        deep.triggered.connect(lambda: self.discover_devices(manual=True, deep=True))
 
-        hint = QLabel(
-            "<b>Android TV'ni ulash:</b><br>"
-            "1. TV: Sozlamalar → Qurilma sozlamalari → Haqida → «Build» ni 7 marta bosing.<br>"
-            "2. «Dasturchilar uchun» → <b>USB debugging</b> (yoki «Tarmoq orqali nosozliklarni tuzatish») "
-            "ni yoqing.<br>"
-            "3. TV kompyuter bilan bitta tarmoqda bo'lsa, dastur uni <b>o'zi topadi</b> (yoki «TV qidirish») — TV'da chiqqan "
-            "ruxsat oynasini pult bilan tasdiqlang. Topilmasa, TV IP manzilini (Sozlamalar → Tarmoq) "
-            "«Ulash» qatoriga yozing.<br>"
-            "<b>Telefon (Android 11+, masalan Xiaomi) USB'siz:</b> «Simsiz nosozliklarni tuzatish» ni yoqing — "
-            "dastur uni o'zi topadi va <b>«QR / kod bilan juftlash»</b> oynasini ochadi (bir marta).",
-            objectName="Muted", wordWrap=True)
-        hint.setTextFormat(Qt.TextFormat.RichText)
-        hint.setMinimumWidth(480)
-        grid.addWidget(hint, 4, 0, 1, 5)
-
-        action = QWidgetAction(menu)
-        action.setDefaultWidget(box)
-        menu.addAction(action)
         menu.aboutToShow.connect(lambda: QTimer.singleShot(0, self.wifi_edit.setFocus))
         self.wifi_menu = menu
         return menu
@@ -838,9 +806,12 @@ class MainWindow(QMainWindow):
         self.wifi_menu.hide()
         addr = self.wifi_edit.text().strip()
         if not addr:
-            return self.show_error("Wi-Fi manzilini kiriting, masalan 192.168.1.20:5555")
-        self.show_status(f"{addr} ga ulanmoqda...")
-        self.run_task(self.adb.connect_wifi, addr, on_done=self._on_wifi_connected)
+            return self.show_error("Telefon yoki TV IP manzilini yozing, masalan 192.168.1.20")
+        if not re.fullmatch(r"[\w.\-]+(:\d{1,5})?", addr):
+            return self.show_error(f"Noto'g'ri manzil: {addr} (masalan 192.168.1.20 yoki 192.168.1.20:5555)")
+        if ":" not in addr:
+            addr += ":5555"
+        self._connect_from_search(addr)
 
     def enable_wifi(self) -> None:
         self.wifi_menu.hide()
@@ -901,7 +872,7 @@ class MainWindow(QMainWindow):
                 self._pending_serial = addr
                 self.refresh_devices(force=True)
                 msg += " Tasdiqlanishi bilan ko'rsatish o'zi boshlanadi."
-            if self.tv_dialog is not None:
+            if self.tv_dialog is not None and self.tv_dialog.isVisible():
                 self.tv_dialog.show_problem(msg)
 
         self.run_task(self.adb.connect_wifi, addr, on_done=self._open_device, on_fail=failed)
@@ -923,25 +894,6 @@ class MainWindow(QMainWindow):
             return
         self._pending_serial = addr
         self.refresh_devices(force=True)
-
-    def pair_wifi(self) -> None:
-        addr = self.pair_edit.text().strip()
-        code = self.pair_code_edit.text().strip()
-        if not addr or not code:
-            return self.show_error("Juftlash uchun qurilmadagi IP:port va 6 xonali kodni kiriting")
-        self.wifi_menu.hide()
-        self.show_status(f"{addr} bilan juftlanmoqda...")
-        self.run_task(self.adb.pair, addr, code, on_done=lambda _out, a=addr: self._on_paired(a))
-
-    def _on_paired(self, pair_addr: str) -> None:
-        self.pair_code_edit.clear()      # kod bir martalik
-        self.error_label.hide()
-        host = pair_addr.rsplit(":", 1)[0]
-        if not self.wifi_edit.text().startswith(host + ":"):
-            self.wifi_edit.setText(host + ":")
-        self.show_status("Juftlandi ✓ Endi qurilmadagi «IP manzil va port» ni «Ulash» qatoriga yozib "
-                         "«Ulash» bosing (juftlash porti boshqa)", 15000)
-        self.refresh_devices(force=True)  # adb ba'zan o'zi ulanadi (mDNS)
 
     # ============================================================ ulanish
     def toggle_connection(self) -> None:

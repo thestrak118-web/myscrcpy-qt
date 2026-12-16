@@ -106,7 +106,9 @@ class TestConnectAppliesProfile(unittest.TestCase):
         from PyQt6.QtCore import QSettings
         mw, win = self.make_window()
         self.assertFalse(hasattr(win, "fastwifi_cb"))
-        chips = [w.text() for cls in (mw.QPushButton, mw.QCheckBox, mw.QToolButton) for w in win.findChildren(cls)]
+        from PyQt6.QtWidgets import QCheckBox
+        chips = [w.text() for cls in (mw.QPushButton, QCheckBox, mw.QToolButton) for w in win.findChildren(cls)]
+        chips += [a.text() for a in win.wifi_menu.actions()]
         self.assertFalse(any("⚡" in t for t in chips), chips)
         QSettings("myscrcpy", "myscrcpy-qt").setValue("fast_wifi", False)   # 1.3.3 dan qolgan sozlama
         win._restore_settings()

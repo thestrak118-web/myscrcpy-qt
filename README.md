@@ -144,7 +144,7 @@ Android 11+ / Google TV'da «Simsiz nosozliklarni tuzatish» ham ishlaydi.
   «Android TV'da ADB'ni yoqish» yo'riqnomasi faqat kerak bo'lganda (TV yo'q yoki ADB o'chiq) o'zi ochiladi.
   Boshqa qurilma ko'rsatilayotgan bo'lsa, TV yangi oynada ochiladi.
 
-**Fonda avtomatik ulanish** (`Wi-Fi ▾` → «Tarmoqdan avtomatik topish», standart holatda yoqilgan):
+**Fonda avtomatik ulanish** (`Wi-Fi ▾` → «Avtomatik topish», standart holatda yoqilgan):
 - dastur ochilganda, keyin ulanmagan paytda har 30 soniyada va **⟳** bosilganda fonda qidiradi;
 - `adb mdns services` (Android 11+ simsiz nosozliklarni tuzatish) va kompyuter turgan /24 tarmoqda 5555-port;
 - ochiq portga ADB `CNXN` paketi yuboriladi — faqat haqiqiy ADB javob bersa `adb connect` qilinadi
@@ -152,7 +152,10 @@ Android 11+ / Google TV'da «Simsiz nosozliklarni tuzatish» ham ishlaydi.
 - birinchi ulanishda TV ekranida «Nosozliklarni tuzatishga ruxsat berilsinmi?» chiqadi — pult bilan tasdiqlang
   («Har doim ruxsat berish» belgilansa, keyingi safar so'ralmaydi). Rad etilgan manzilga 5 daqiqa qayta urinilmaydi.
 
-Qo'lda: `Wi-Fi ▾` → TV IP manzili → «Ulash» yoki «Juftlash» (IP:port + 6 xonali kod).
+**`Wi-Fi ▾` menyusi (1.4.4 — ixcham):** bitta manzil qatori + «Ulash», ostida «Tarmoqdan qidirish»,
+«USB → Wi-Fi», «Avtomatik topish» va «Qo'shimcha ▸» (kod / QR bilan juftlash, barcha portlarni tekshirish).
+«Ulash» o'zi hal qiladi: port yozilmasa 5555; telefon juftlanmagan bo'lsa — juftlash oynasi ochiladi; ulangach
+ko'rsatish darhol boshlanadi. Uzun yo'riqnoma menyudan olib tashlandi — TV uchun u «TV qidirish» oynasida.
 
 ### Telefon Wi-Fi orqali, USB'siz (Android 11+, masalan Xiaomi) — 1.4.3
 
@@ -165,7 +168,7 @@ Bu rejimda telefon **tasodifiy portda** (masalan 46201) kutadi va o'zini mDNS or
   yozilmaydi) yoki **6 xonali kod** (IP:port telefon oynasidan o'zi to'ldiriladi). Bir marta juftlangach o'zi ulanadi.
   QR uchun `python3-qrcode` kerak (bo'lmasa faqat kod bilan).
 
-**Barcha portlarni tekshirish** (`Wi-Fi ▾` yoki «TV qidirish» oynasida) — mDNS ham topmasa: tarmoqdagi tirik
+**Barcha portlarni tekshirish** (`Wi-Fi ▾` → «Qo'shimcha» yoki «TV qidirish» oynasida) — mDNS ham topmasa: tarmoqdagi tirik
 qurilmalarning **barcha portlari (1–65535)** tekshiriladi va har bir ochiq portga ADB `CNXN` yuborib ko'riladi.
 Avval har bir qurilmaga 16 ta port bilan «yopiq portga javob beradimi» sinovi: Android darhol RST qaytaradi,
 Windows kompyuterlari paketni tashlab yuboradi — ular o'tkazib yuboriladi (o'lchov: 13 qurilma to'liq — 233 s,
